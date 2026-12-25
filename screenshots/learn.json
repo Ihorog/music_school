@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Простір МК",
+      "hasCanvas": false,
+      "bodyTextLen": 174,
+      "bodyTextHash": "b30105965cbb791d73cfbe7c260f8a1c7431ba34beeb90689ac5022d5d30869a",
+      "bodyTextPrefix": "Простір МК 01 / 37 Урок Вільно Гра Ліва панель Екран Вибір Ззаду",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/learn.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Простір МК",
+      "hasCanvas": false,
+      "bodyTextLen": 174,
+      "bodyTextHash": "b30105965cbb791d73cfbe7c260f8a1c7431ba34beeb90689ac5022d5d30869a",
+      "bodyTextPrefix": "Простір МК 01 / 37 Урок Вільно Гра Ліва панель Екран Вибір Ззаду",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/learn-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/learn.json"
+}
