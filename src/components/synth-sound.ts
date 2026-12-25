@@ -242,15 +242,41 @@ export function demonstrate(kind: string) {
   if (kind === "high") melody([C5, D5, E5, G4 * 2], 0.18);
 }
 
-export function speakParts(name: string, text: string) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const first = new SpeechSynthesisUtterance(name);
-  const second = new SpeechSynthesisUtterance(text);
-  first.lang = "uk-UA";
-  second.lang = "uk-UA";
-  first.rate = 0.88;
-  second.rate = 0.94;
-  first.onend = () => window.speechSynthesis.speak(second);
-  window.speechSynthesis.speak(first);
+let active: SpeechSynthesisUtterance | undefined;
+
+export function stopSpeech(): void {
+  active = undefined;
+  if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+}
+
+export function speakText(text: string, callbacks?: {
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: () => void;
+}): void {
+  if (typeof window === "undefined" || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    callbacks?.onError?.();
+    return;
+  }
+  stopSpeech();
+  const utterance = new SpeechSynthesisUtterance(text);
+  active = utterance;
+  utterance.lang = "uk-UA";
+  utterance.rate = 0.95;
+  // A canceled utterance can finish after the next one starts.
+  function finish(callback?: () => void) {
+    if (active !== utterance) return;
+    active = undefined;
+    callback?.();
+  }
+  utterance.onstart = () => {
+    if (active === utterance) callbacks?.onStart?.();
+  };
+  utterance.onend = () => finish(callbacks?.onEnd);
+  utterance.onerror = () => finish(callbacks?.onError);
+  try {
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    finish(callbacks?.onError);
+  }
 }
