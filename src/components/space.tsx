@@ -9,42 +9,63 @@ import {
   speakText,
   stopSpeech,
   stopRhythm,
+  watchSpeechVoices,
 } from "@/components/synth-sound";
 
 type Mode = "lesson" | "free" | "play";
 
+function speechError(code: string) {
+  switch (code) {
+    case "unsupported":
+      return "Браузер не підтримує озвучення.";
+    case "language-unavailable":
+    case "voice-unavailable":
+      return "Перевір український голос у налаштуваннях пристрою.";
+    case "start-timeout":
+      return "Голос не запустився. Спробуй ще раз.";
+    case "end-timeout":
+      return "Озвучення тривало надто довго. Повтори.";
+    case "cancel-failed":
+      return "Не вдалося зупинити озвучення.";
+    case "network":
+      return "Голос потребує з’єднання з мережею.";
+    default:
+      return `Помилка озвучення (${code}). Спробуй ще раз.`;
+  }
+}
+
 export function Space() {
   const [mode, setMode] = useState<Mode>("lesson");
   const [index, setIndex] = useState(0);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [error, setError] = useState(false);
+  const [speech, setSpeech] = useState<"idle" | "waiting" | "speaking">("idle");
+  const [error, setError] = useState("");
   const [rhythm, setRhythm] = useState(false);
   const current = controls[index];
   const board = current.board;
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const unwatch = watchSpeechVoices();
+    return () => {
+      unwatch?.();
       stopSpeech();
       stopRhythm();
-    },
-    [],
-  );
+    };
+  }, []);
 
   function stop() {
-    stopSpeech();
-    setIsSpeaking(false);
-    setError(false);
+    setError(stopSpeech() ? "" : speechError("cancel-failed"));
+    setSpeech("idle");
   }
 
   function speak(text: string) {
-    setError(false);
-    setIsSpeaking(true);
+    setError("");
+    setSpeech("waiting");
     speakText(text, {
-      onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
-      onError: () => {
-        setIsSpeaking(false);
-        setError(true);
+      onStart: () => setSpeech("speaking"),
+      onEnd: () => setSpeech("idle"),
+      onError: (code) => {
+        setSpeech("idle");
+        setError(speechError(code));
       },
     });
   }
@@ -53,10 +74,14 @@ export function Space() {
     speak(item.speechText + ". " + item.description.replace("TOUCH", "тач"));
   }
 
-  function move(i: number, nextMode: Mode = mode) {
-    stop();
+  function selectItem(i: number, nextMode: Mode = mode) {
     setIndex(i);
     setMode(nextMode === "play" && controls[i].board !== "keys" ? "free" : nextMode);
+  }
+
+  function move(i: number, nextMode: Mode = mode) {
+    stop();
+    selectItem(i, nextMode);
   }
 
   function first(id: string) {
@@ -145,7 +170,7 @@ export function Space() {
                   aria-pressed={index === i}
                   style={{ left, top, width, height }}
                   onClick={() => {
-                    move(i);
+                    selectItem(i);
                     explain(item);
                     demonstrate(item.demo);
                     setRhythm(rhythmOn());
@@ -158,7 +183,8 @@ export function Space() {
         <article aria-live="polite">
           <h1>{current.label}</h1>
           <p>{current.description}</p>
-          {error && <small role="status">Озвучка недоступна на цьому пристрої.</small>}
+          {speech === "waiting" && <small role="status">Запуск голосу…</small>}
+          {error && <small role="status">{error}</small>}
         </article>
       </section>
       <nav className="trainer-control-bar" aria-label="Керування тренажером">
@@ -175,9 +201,9 @@ export function Space() {
           <button
             type="button"
             onClick={stop}
-            disabled={!isSpeaking}
-            data-active={isSpeaking}
-            aria-pressed={isSpeaking}
+            disabled={speech === "idle"}
+            data-active={speech !== "idle"}
+            aria-pressed={speech === "speaking"}
             aria-label="Зупинити озвучку"
           >
             <Square size={16} />
