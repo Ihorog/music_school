@@ -242,15 +242,107 @@ export function demonstrate(kind: string) {
   if (kind === "high") melody([C5, D5, E5, G4 * 2], 0.18);
 }
 
-export function speakParts(name: string, text: string) {
+const START_TIMEOUT = 8_000;
+const END_TIMEOUT = 35_000;
+let preferredVoice: SpeechSynthesisVoice | undefined;
+let active: SpeechSynthesisUtterance | undefined;
+let watchdog: ReturnType<typeof setTimeout> | undefined;
+
+function ukrainianVoice(synth: SpeechSynthesis) {
+  try {
+    const voices = synth.getVoices().filter((v) => /^uk(?:[-_]|$)/i.test(v.lang));
+    const exact = voices.filter((v) => /^uk[-_]UA$/i.test(v.lang));
+    const choices = exact.length ? exact : voices;
+    return choices.find((v) => v.localService) ?? choices[0];
+  } catch {
+    // Some engines can speak by language even when enumeration fails.
+    return undefined;
+  }
+}
+
+export function watchSpeechVoices() {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const first = new SpeechSynthesisUtterance(name);
-  const second = new SpeechSynthesisUtterance(text);
-  first.lang = "uk-UA";
-  second.lang = "uk-UA";
-  first.rate = 0.88;
-  second.rate = 0.94;
-  first.onend = () => window.speechSynthesis.speak(second);
-  window.speechSynthesis.speak(first);
+  const synth = window.speechSynthesis;
+  const refresh = () => {
+    preferredVoice = ukrainianVoice(synth);
+  };
+  synth.addEventListener?.("voiceschanged", refresh);
+  refresh();
+  return () => {
+    synth.removeEventListener?.("voiceschanged", refresh);
+    preferredVoice = undefined;
+  };
+}
+
+function clearSpeech() {
+  active = undefined;
+  clearTimeout(watchdog);
+  watchdog = undefined;
+}
+
+export function stopSpeech(): boolean {
+  if (!active) return true;
+  // Invalidate before cancel(): some engines fire callbacks synchronously.
+  clearSpeech();
+  try {
+    window.speechSynthesis.cancel();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function speakText(text: string, callbacks?: {
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: (code: string) => void;
+}): void {
+  if (typeof window === "undefined" || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    callbacks?.onError?.("unsupported");
+    return;
+  }
+  if (!stopSpeech()) {
+    callbacks?.onError?.("cancel-failed");
+    return;
+  }
+  const synth = window.speechSynthesis;
+  try {
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = "uk-UA";
+    utterance.rate = 0.95;
+    // Keep the original user gesture even if Android hasn't listed voices yet.
+    const voice = preferredVoice ?? ukrainianVoice(synth);
+    if (voice) utterance.voice = voice;
+    active = utterance;
+
+    function watch(ms: number, code: string) {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => {
+        if (active !== utterance) return;
+        const stopped = stopSpeech();
+        callbacks?.onError?.(stopped ? code : "cancel-failed");
+      }, ms);
+    }
+
+    utterance.onstart = () => {
+      if (active !== utterance) return;
+      watch(END_TIMEOUT, "end-timeout");
+      callbacks?.onStart?.();
+    };
+    utterance.onend = () => {
+      if (active !== utterance) return;
+      clearSpeech();
+      callbacks?.onEnd?.();
+    };
+    utterance.onerror = (event) => {
+      if (active !== utterance) return;
+      clearSpeech();
+      callbacks?.onError?.(event.error || "synthesis-failed");
+    };
+    watch(START_TIMEOUT, "start-timeout");
+    synth.speak(utterance);
+  } catch {
+    clearSpeech();
+    callbacks?.onError?.("synthesis-failed");
+  }
 }

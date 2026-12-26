@@ -3,3 +3,18 @@ node_modules/
 .github_repo
 .env
 .env.*
+
+# Збірки та кеш
+.vercel/output/
+.tanstack/
+.node_modules.lock
+
+# Проміжні артефакти, скріншоти та дублікати
+artifacts/
+screenshots/
+attachments/
+
+# Тимчасові файли та логи .grok
+.grok/rot-*.jpg
+.grok/left-page.jpg
+.grok/preview.log
